@@ -30,8 +30,11 @@ SPECIALTY_GROUPS = {
     "Ortho": [r"\bortho\b", r"\borthop\b", r"\borthopedics?\b", r"\borthopaedics?\b"],
     "Neuro": [r"\bneuro\b", r"\bneurology\b", r"\bneurologists?\b"],
     "Spine": [r"\bspine\b", r"\bspinal\b"],
+    "Spine Surgery": [r"\bspine\s+surg(?:eons?|ery)?\b"],
     "Foot/Ankle": [r"\bfoot\b", r"\bankle\b", r"\bpodiat\b", r"\bpodiatry\b", r"\bpodiatrists?\b"],
-    "Hand Surgeon": [r"\bhand surgeons?\b", r"\bhand & wrist\b", r"\bhand/wrist\b", r"\bupper extremity\b", r"\bhand\b"],
+    "Hand": [r"\bhand\b"],
+    "Hand Surgeon": [r"\bhand surgeons?\b", r"\bhand surgery\b"],
+    "Joint": [r"\bjoint\b"],
     "Post-Concussion": [r"\bpost-concussion\b", r"\bconcuss\b", r"\btbi\b"],
     "Heart": [r"\bcardio\b", r"\bcardiology\b", r"\bheart\b"],
     "Pain Management": [r"\bpain management\b", r"\bpain mgmt\b", r"\bpain med\b", r"\binterventional pain\b", r"\bpm&r\b", r"\bphysiat\b", r"\bphysiatry\b", r"\bphysiatrists?\b"],
@@ -50,6 +53,32 @@ _SPECIALTY_PATTERNS = {
     label: tuple(re.compile(pattern, re.IGNORECASE) for pattern in patterns)
     for label, patterns in SPECIALTY_GROUPS.items()
 }
+
+# Preserve the familiar group names for common abbreviations in the directory.
+# Other values are offered as written, so a new specialty does not need a code
+# change before it can be searched.
+_SPECIALTY_ALIASES = {
+    "chiro": "Chiro",
+    "chiropractic": "Chiro",
+    "pt": "PT",
+    "physical therapy": "PT",
+    "ortho": "Ortho",
+    "orthopedics": "Ortho",
+    "orthopaedics": "Ortho",
+    "neuro": "Neuro",
+    "neurology": "Neuro",
+    "neurosurgeon": "Neurosurgery",
+    "neurosurgery": "Neurosurgery",
+    "ortho spine surg": "Ortho Spine Surgery",
+    "ortho spine surgeon": "Ortho Spine Surgery",
+    "ortho spine surgery": "Ortho Spine Surgery",
+    "pain": "Pain Management",
+    "pain mgmt": "Pain Management",
+    "pain management": "Pain Management",
+    "ent": "ENT",
+    "post-concussion": "Post-Concussion",
+}
+_SPECIALTY_SEPARATOR = re.compile(r"\s*(?:[,;/]|\s+&\s+|\band\b|\s+-\s+)\s*", re.IGNORECASE)
 
 
 def clean_csv_value(value: object) -> str:
@@ -115,19 +144,43 @@ def load_providers(csv_path: str | Path) -> list[dict]:
             provider["id"] = f"{digest}-{occurrences[digest]}"
             providers.append(provider)
     return providers
+
+
+def _specialty_labels(text: object) -> set[str]:
+    """Extract separately listed specialties, retaining unfamiliar terms."""
+    labels = set()
+    for part in _SPECIALTY_SEPARATOR.split(clean_csv_value(text)):
+        part = " ".join(part.split()).strip(" -")
+        if not part:
+            continue
+        alias = _SPECIALTY_ALIASES.get(part.casefold())
+        if alias:
+            labels.add(alias)
+            continue
+        # Normalize capitalization without changing acronyms such as EMGs.
+        def display_word(match: re.Match) -> str:
+            word = match.group()
+            return word if any(char.isupper() for char in word[1:]) else word.capitalize()
+
+        labels.add(re.sub(r"[A-Za-z]+", display_word, part))
+    return labels
+
+
 def specialty_groups_for_text(text: object) -> set[str]:
     value = clean_csv_value(text)
-    return {
+    groups = {
         label for label, patterns in _SPECIALTY_PATTERNS.items()
         if any(pattern.search(value) for pattern in patterns)
     }
+    return groups | _specialty_labels(value)
 
 
 def available_specialty_groups(providers: Iterable[Mapping]) -> list[str]:
-    found: set[str] = set()
+    found: dict[str, str] = {}
     for provider in providers:
-        found.update(specialty_groups_for_text(provider.get("Specialty", "")))
-    return sorted(found)
+        for label in sorted(specialty_groups_for_text(provider.get("Specialty", ""))):
+            found.setdefault(label.casefold(), label)
+    return sorted(found.values(), key=str.casefold)
 
 
 def filter_by_name(providers: Iterable[Mapping], name_query: str = "") -> list[dict]:
@@ -139,10 +192,12 @@ def filter_by_name(providers: Iterable[Mapping], name_query: str = "") -> list[d
 
 
 def filter_by_groups(providers: Iterable[Mapping], selected_groups: Iterable[str] = ()) -> list[dict]:
-    selected = set(selected_groups or ())
+    selected = {clean_csv_value(group).casefold() for group in selected_groups or ()}
     return [
         dict(provider) for provider in providers
-        if not selected or selected.intersection(specialty_groups_for_text(provider.get("Specialty", "")))
+        if not selected or selected.intersection(
+            label.casefold() for label in specialty_groups_for_text(provider.get("Specialty", ""))
+        )
     ]
 
 

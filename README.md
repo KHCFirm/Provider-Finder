@@ -18,6 +18,13 @@ road distance or driving time. Searches without a usable address sort by name.
 Multiple selected specialties use OR matching. Providers with missing coordinates
 stay in the results with no misleading distance or map pin.
 
+The specialty filter includes the existing grouped categories and individual
+specialties listed in the provider CSV. Comma-, semicolon-, slash-, ampersand-,
+and "and"-separated entries are offered separately; common abbreviations such as
+Pain Mgmt and Pain are included under Pain Management. Newly added terms appear
+automatically when the directory is updated. Provider cards show the original
+specialty text from the CSV.
+
 The list adapts its page size to the available screen height. Standard desktop
 windows show the list and map side by side without scrolling the page; narrow
 screens stack the panels. Very short windows or enlarged accessibility text may

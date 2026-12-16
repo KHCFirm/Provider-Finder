@@ -204,7 +204,7 @@
           if(provider.distance!==null && provider.distance>=0) { const distance=text("span","distance",`${provider.distance.toFixed(1)} mi`); distance.title="Straight-line distance from the search location"; main.append(distance); }
           card.append(main);
           const address=text("p","provider-address",provider.address||"Address not listed"); address.title=address.textContent; card.append(address);
-          const specialty=text("p","provider-specialty",provider.groups.length?provider.groups.join(" · "):provider.specialty||"Specialty not listed"); specialty.title=provider.specialty||specialty.textContent; card.append(specialty);
+          const specialty=text("p","provider-specialty",provider.specialty||"Specialty not listed"); specialty.title=specialty.textContent; card.append(specialty);
           const actions=text("div","card-actions","");
           actions.append(link("Directions ↗",mapUrl(provider,true)),link("Google Maps ↗",mapUrl(provider)));
           if(!provider.point) actions.append(text("span","no-pin","No map pin"));
