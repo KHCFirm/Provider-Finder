@@ -75,6 +75,17 @@ class ProviderFinderAppTests(unittest.TestCase):
         self.assertEqual(payload["results"], [])
         self.assertEqual(payload["total_count"], 0)
 
+    def test_directory_specialty_options_return_matching_providers(self):
+        app = self.start()
+        options = app.multiselect(key="pf_groups").options
+        self.assertIn("Neuropsych", options)
+        self.assertIn("Vascular", options)
+        self.assertIn("Regenerative Medicine", options)
+        app.multiselect(key="pf_groups").set_value(["Neuropsych"])
+        payload = self.submit(app)
+        self.assertGreater(payload["total_count"], 0)
+        self.assertTrue(all("neuropsych" in row["Specialty"].casefold() for row in payload["results"]))
+
     def test_reset_clears_filters_results_and_selection(self):
         app = self.start()
         app.text_input(key="pf_name").set_value("ortho")

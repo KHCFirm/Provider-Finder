@@ -89,7 +89,43 @@ class ProviderSearchTests(unittest.TestCase):
         self.assertNotIn("ENT", specialty_groups_for_text("Pain Management"))
         self.assertEqual(specialty_groups_for_text("ENT"), {"ENT"})
         self.assertNotIn("Neuro", specialty_groups_for_text("Neurosurgeon"))
+        self.assertNotIn("Hand Surgeon", specialty_groups_for_text("Back, Neck, Hand, Spine"))
         self.assertEqual(available_specialty_groups(self.providers), ["Neurosurgery", "Ortho", "Pain Management"])
+
+    def test_specialties_from_directory_are_searchable_individually(self):
+        providers = [
+            provider("First", 40, -74, "Ortho, shoulder, hand/wrist, Vascular, Rehab"),
+            provider("Second", 40, -74, "Neurosurgeon and Neuropsych"),
+            provider("Third", 40, -74, "Ortho Spine Surg, Regenerative Medicine, Cardio"),
+            provider("Fourth", 40, -74, "Hand Surgeon/Ortho Surgeon, joint replacement"),
+            provider("Blank", 40, -74, ""),
+        ]
+        options = available_specialty_groups(providers)
+        for label in ("Shoulder", "Hand", "Wrist", "Vascular", "Rehab", "Neuropsych",
+                      "Regenerative Medicine", "Cardio", "Spine Surgery", "Joint", "Joint Replacement"):
+            with self.subTest(label=label):
+                self.assertIn(label, options)
+                self.assertGreater(search_providers(providers, selected_groups=[label])[1], 0)
+        hand, _ = search_providers(providers, selected_groups=["Hand"])
+        self.assertEqual({row["Providers"] for row in hand}, {"First", "Fourth"})
+        self.assertNotIn("", options)
+
+    def test_pain_variations_and_future_specialties(self):
+        providers = [
+            provider("Pain", 40, -74, "Pain, Neurosurgeon"),
+            provider("Management", 40, -74, "Pain Management"),
+            provider("Abbreviation", 40, -74, "Pain Mgmt"),
+            provider("First New", 40, -74, "Ortho; laser therapy"),
+            provider("Second New", 40, -74, "LASER THERAPY & PT"),
+            provider("Unrelated", 40, -74, "Painless treatment"),
+        ]
+        pain, _ = search_providers(providers, selected_groups=["Pain Management"])
+        self.assertEqual({row["Providers"] for row in pain}, {"Pain", "Management", "Abbreviation"})
+        options = available_specialty_groups(providers)
+        laser_options = [label for label in options if label.casefold() == "laser therapy"]
+        self.assertEqual(len(laser_options), 1)
+        laser, _ = search_providers(providers, selected_groups=laser_options)
+        self.assertEqual({row["Providers"] for row in laser}, {"First New", "Second New"})
 
 
 class CoordinatesAndLoadingTests(unittest.TestCase):
@@ -145,6 +181,19 @@ class CoordinatesAndLoadingTests(unittest.TestCase):
         self.assertEqual(len(loaded), len(raw))
         self.assertGreater(len(loaded), 0)
         self.assertEqual(len({row["id"] for row in loaded}), len(loaded))
+
+    def test_actual_directory_exposes_missing_specialties(self):
+        path = Path(__file__).resolve().parents[1] / "provider_finder.csv"
+        providers = load_providers(path)
+        options = available_specialty_groups(providers)
+        expected = {
+            "Back", "Neck", "Nerve", "Joint", "Shoulder", "Elbow", "Wrist", "Hip", "Knee",
+            "Neuropsych", "Vascular", "Rehab", "Regenerative Medicine", "EMGs", "Pain Management",
+        }
+        self.assertTrue(expected.issubset(options), expected.difference(options))
+        for option in expected:
+            with self.subTest(option=option):
+                self.assertGreater(search_providers(providers, selected_groups=[option])[1], 0)
 
 
 class GeocodingTests(unittest.TestCase):
